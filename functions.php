@@ -44,6 +44,66 @@ function sm_startup_register_nav_menu() {
 
 add_action( 'after_setup_theme', 'sm_startup_register_nav_menu' );
 
+// Sanitize CSS spacing values
+function sm_startup_sanitize_spacing($value, $setting) {
+    if (!is_string($value)) {
+        return $setting->default;
+    }
+
+    $value = trim($value);
+
+    $length = '(?:0|(?:\d+(?:\.\d+)?|\.\d+)(?:px|em|rem|%|vw|vh))';
+
+    if (preg_match('/^' . $length . '(?:\s+' . $length . '){0,3}$/D', $value)) {
+        return $value;
+    }
+
+    return $setting->default;
+}
+
+// Sanitize font size.
+function sm_startup_sanitize_font_size($value, $setting) {
+    if (!is_string($value)) {
+        return $setting->default;
+    }
+
+    $value = trim($value);
+
+    if (preg_match('/^(?:\d+(?:\.\d+)?|\.\d+)(px|em|rem|%|vw)$/D', $value)) {
+        return $value;
+    }
+
+    return $setting->default;
+}
+
+// Sanitize font family
+function sm_startup_sanitize_font_family($value, $setting) {
+    if (!is_string($value)) {
+        return $setting->default;
+    }
+    
+    $value = trim($value);
+
+    if (preg_match('/^[a-zA-Z0-9 ,\'"-]+$/D', $value)) {
+        return $value;
+    }
+
+    return $setting->default;
+}
+
+// Sanitize font weight
+function sm_startup_sanitize_font_weight($value, $setting) {
+    if (!is_string($value) && !is_int($value)) {
+        return $setting->default;
+    }
+
+    $allowed = array('300', '400', '500', '600', '700');
+
+    return in_array((string) $value, $allowed, true)
+        ? (string) $value
+        : $setting->default;
+}
+
 // Theme Customizer Options
 function sm_startup_customize_register( $wp_customize ) {
     
@@ -63,7 +123,7 @@ function sm_startup_customize_register( $wp_customize ) {
     // Site Layout Settings
     $wp_customize->add_setting( 'site_margin', array(
         'default'           => '0',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_spacing',
     ) );
     $wp_customize->add_control( 'site_margin', array(
         'label'   => __( 'Site Margin', 'sm-startup' ),
@@ -73,7 +133,7 @@ function sm_startup_customize_register( $wp_customize ) {
 
     $wp_customize->add_setting( 'site_padding', array(
         'default'           => '0',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_spacing',
     ) );
     $wp_customize->add_control( 'site_padding', array(
         'label'   => __( 'Site Padding', 'sm-startup' ),
@@ -83,7 +143,7 @@ function sm_startup_customize_register( $wp_customize ) {
 
     $wp_customize->add_setting( 'site_font_family', array(
         'default'           => 'Arial, sans-serif',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_font_family',
     ) );
     $wp_customize->add_control( 'site_font_family', array(
         'label'   => __( 'Font Family', 'sm-startup' ),
@@ -119,7 +179,7 @@ function sm_startup_customize_register( $wp_customize ) {
     // Header Settings
     $wp_customize->add_setting( 'header_margin', array(
         'default'           => '0',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_spacing',
     ) );
     $wp_customize->add_control( 'header_margin', array(
         'label'   => __( 'Header Margin', 'sm-startup' ),
@@ -129,7 +189,7 @@ function sm_startup_customize_register( $wp_customize ) {
 
     $wp_customize->add_setting( 'header_padding', array(
         'default'           => '1rem',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_spacing',
     ) );
     $wp_customize->add_control( 'header_padding', array(
         'label'   => __( 'Header Padding', 'sm-startup' ),
@@ -191,7 +251,7 @@ function sm_startup_customize_register( $wp_customize ) {
 
     $wp_customize->add_setting( 'nav_font_size', array(
         'default'           => '16px',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_font_size',
     ) );
     $wp_customize->add_control( 'nav_font_size', array(
         'label'   => __( 'Navigation Font Size', 'sm-startup' ),
@@ -201,7 +261,7 @@ function sm_startup_customize_register( $wp_customize ) {
 
     $wp_customize->add_setting( 'nav_font_weight', array(
         'default'           => '400',
-        'sanitize_callback' => 'sanitize_text_field',
+        'sanitize_callback' => 'sm_startup_sanitize_font_weight',
     ) );
     $wp_customize->add_control( 'nav_font_weight', array(
         'label'   => __( 'Navigation Font Weight', 'sm-startup' ),
@@ -218,24 +278,43 @@ function sm_startup_customize_register( $wp_customize ) {
 }
 add_action( 'customize_register', 'sm_startup_customize_register' );
 
+// Retrieve and sanitize a stored theme setting
+function sm_startup_get_sanitized_mod($name, $default, $callback) {
+    return $callback(
+        get_theme_mod($name, $default),
+        (object) array('default' => $default)
+    );
+}
+
+// Retrieve and sanitize a stored color setting
+function sm_startup_get_sanitized_color($name, $default) {
+    $value = get_theme_mod($name, $default);
+
+    return is_string($value)
+        ? (sanitize_hex_color($value) ?: $default)
+        : $default;
+}
+
 // Generate Custom CSS
 function sm_startup_custom_css() {
-    $site_margin = get_theme_mod( 'site_margin', '0' );
-    $site_padding = get_theme_mod( 'site_padding', '0' );
-    $site_font_family = get_theme_mod( 'site_font_family', 'Arial, sans-serif' );
-    $site_text_color = get_theme_mod( 'site_text_color', '#333333' );
-    $site_background_color = get_theme_mod( 'site_background_color', '#ffffff' );
+    // Site Layout
+    $site_margin = sm_startup_get_sanitized_mod('site_margin', '0', 'sm_startup_sanitize_spacing');
+    $site_padding = sm_startup_get_sanitized_mod('site_padding', '0', 'sm_startup_sanitize_spacing');
+    $site_font_family = sm_startup_get_sanitized_mod('site_font_family', 'Arial, sans-serif', 'sm_startup_sanitize_font_family');
+    $site_text_color = sm_startup_get_sanitized_color('site_text_color', '#333333');
+    $site_background_color = sm_startup_get_sanitized_color('site_background_color', '#ffffff');
+
+    // Header
+    $header_margin = sm_startup_get_sanitized_mod('header_margin', '0', 'sm_startup_sanitize_spacing');
+    $header_padding = sm_startup_get_sanitized_mod('header_padding', '1rem', 'sm_startup_sanitize_spacing');
+    $header_background_color = sm_startup_get_sanitized_color('header_background_color', '#0d6efd');
+    $header_text_color = sm_startup_get_sanitized_color('header_text_color', '#ffffff');
     
-    $header_margin = get_theme_mod( 'header_margin', '0' );
-    $header_padding = get_theme_mod( 'header_padding', '1rem' );
-    $header_background_color = get_theme_mod( 'header_background_color', '#0d6efd' );
-    $header_text_color = get_theme_mod( 'header_text_color', '#ffffff' );
-    
-    $nav_link_color = get_theme_mod( 'nav_link_color', '#ffffff' );
-    $nav_hover_color = get_theme_mod( 'nav_hover_color', '#0dcaf0' );
-    $nav_active_color = get_theme_mod( 'nav_active_color', '#ffc107' );
-    $nav_font_size = get_theme_mod( 'nav_font_size', '16px' );
-    $nav_font_weight = get_theme_mod( 'nav_font_weight', '400' );
+    $nav_link_color = sm_startup_get_sanitized_color( 'nav_link_color', '#ffffff' );
+    $nav_hover_color = sm_startup_get_sanitized_color( 'nav_hover_color', '#0dcaf0' );
+    $nav_active_color = sm_startup_get_sanitized_color( 'nav_active_color', '#ffc107' );
+    $nav_font_size = sm_startup_get_sanitized_mod( 'nav_font_size', '16px', 'sm_startup_sanitize_font_size');
+    $nav_font_weight = sm_startup_get_sanitized_mod( 'nav_font_weight', '400', 'sm_startup_sanitize_font_weight');
 
     $custom_css = "
         /* Site Layout Styles */
